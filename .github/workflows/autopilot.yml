@@ -1,0 +1,91 @@
+name: autopilot
+
+on:
+  schedule:
+    - cron: "0 14 * * *"  # 19:00 по Ташкенту
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Построить сводку
+        shell: python
+        run: |
+          import json
+          import re
+          import time
+          import urllib.request
+          from collections import Counter
+          from pathlib import Path
+
+          URL = "https://lamis.badboyidrisov.workers.dev/practice/feed/9c82630ee6366dd4d227403e276f8de1/today.json"
+
+
+          def download():
+              request = urllib.request.Request(URL, headers={"User-Agent": "lamis-autopilot"})
+              for attempt in range(3):
+                  try:
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          return json.load(response)
+                  except Exception:
+                      if attempt == 2:
+                          raise
+                      time.sleep(10)
+
+
+          def norm(value):
+              return str(value or "").strip().lower()
+
+
+          data = download()
+          date = data["date"]
+          if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+              raise SystemExit(f"Неверная дата в ленте: {date!r}")
+
+          # повторы id отбрасываются, остаётся первая запись
+          unique = {}
+          for item in data["requests"]:
+              unique.setdefault(item["id"], item)
+          requests = list(unique.values())
+
+          done = sum(norm(r.get("status")) == "выполнена" for r in requests)
+          active = [r for r in requests if norm(r.get("status")) != "отменена"]
+
+          counts = Counter(norm(r.get("category")) for r in active if norm(r.get("category")))
+          if counts:
+              best = min(counts, key=lambda name: (-counts[name], name.replace("ё", "е")))
+              top = best.capitalize()
+          else:
+              top = "нет"
+
+          total = round(sum(r["cost"] for r in active if r.get("cost") is not None))
+
+          lines = [
+              f"Дата: {date}",
+              f"Всего заявок: {len(requests)}",
+              f"Выполнено: {done}",
+              f"Самая частая категория: {top}",
+              f"Сумма расходов: {total} сум",
+          ]
+
+          path = Path("07-autopilot/reports") / f"{date}.md"
+          path.parent.mkdir(parents=True, exist_ok=True)
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+      - name: Закоммитить, если файл изменился
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add 07-autopilot/reports
+          if git diff --cached --quiet; then
+            echo "Изменений нет"
+          else
+            git commit -m "Сводка по заявкам"
+            git push
+          fi
