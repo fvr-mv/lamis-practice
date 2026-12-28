@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор рабочих дней 2027</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f5;--card:#fff;--ink:#172733;--line:#b7c4ce;--accent:#1d5f8a;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#111a21;--card:#1a262f;--ink:#e6eef3;--line:#425663;--accent:#85c3e8;--on:#0d1c27}}
+*{box-sizing:border-box}
+body{margin:0;padding:2rem 1rem;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:0 auto;padding:1.5rem;background:var(--card);border-top:.5rem solid var(--accent)}
+h1{margin:0 0 .5rem;font-size:1.6rem;line-height:1.2}
+.dates{display:flex;flex-wrap:wrap;gap:1rem;margin:1.25rem 0}
+label{flex:1 1 11rem}
+input,button{width:100%;padding:.65rem;font:inherit;border-radius:4px}
+input{margin-top:.25rem;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{border:0;background:var(--accent);color:var(--on);font-weight:600;cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#result{min-height:4.5rem;margin-top:1rem;font-size:1.5rem;font-weight:700;text-align:center;line-height:1.4;padding-top:.75rem}
+footer{max-width:30rem;margin:1rem auto 0;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<h1>Калькулятор рабочих дней</h1>
+<p>Считает по календарю компании на 2027 год. Обе даты входят в промежуток.</p>
+<div class="dates">
+<label for="start">Дата начала <input id="start" type="date"></label>
+<label for="end">Дата окончания <input id="end" type="date"></label>
+</div>
+<button id="calc" type="button">Посчитать</button>
+<div id="result" aria-live="polite"></div>
+</main>
+<footer>Вариант 5A3A</footer>
+<script>
+// Учебный календарь 2027 года
+const HOLIDAYS = ['2027-01-01','2027-03-08','2027-03-10','2027-03-21','2027-05-09','2027-05-17','2027-09-01','2027-10-01','2027-12-08'];
+const MOVED_DAYS_OFF = ['2027-03-11','2027-03-22','2027-05-10','2027-09-02','2027-12-09'];
+const COMPANY_DAYS_OFF = ['2027-04-16','2027-10-11','2027-11-08','2027-12-16'];
+const WORKING_SATURDAYS = ['2027-03-20','2027-09-11','2027-12-04'];
+const DAYS_OFF = new Set([...HOLIDAYS, ...MOVED_DAYS_OFF, ...COMPANY_DAYS_OFF]);
+
+function toUTC(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function calculate(start, end) {
+  const in2027 = v => /^2027-\d{2}-\d{2}$/.test(v);
+  if (!in2027(start) || !in2027(end)) return 'Даты должны быть в пределах 2027 года';
+  const from = toUTC(start), to = toUTC(end);
+  if (to < from) return 'Дата окончания раньше даты начала';
+  let count = 0;
+  for (let t = from; t <= to; t += 86400000) {
+    const date = new Date(t);
+    const iso = date.toISOString().slice(0, 10);
+    const weekday = date.getUTCDay();
+    if (DAYS_OFF.has(iso)) continue;
+    if (WORKING_SATURDAYS.includes(iso) || (weekday >= 1 && weekday <= 5)) count++;
+  }
+  return String(count);
+}
+
+const $ = id => document.getElementById(id);
+$('calc').addEventListener('click', () => {
+  $('result').textContent = calculate($('start').value, $('end').value);
+});
+</script>
+</body>
+</html>
